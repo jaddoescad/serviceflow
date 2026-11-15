@@ -1,0 +1,7 @@
+// Copy to Local.xcconfig and supply your own deployment values.
+// xcconfig URLs escape // with $(): https:/$()/your-project.supabase.co
+SUPABASE_URL =
+SUPABASE_PUBLISHABLE_KEY =
+PROJECT_MEDIA_API_URL =
+SENTRY_DSN =
+SERVICEFLOW_BUNDLE_ID = org.example.serviceflow

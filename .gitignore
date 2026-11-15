@@ -1,0 +1,42 @@
+.DS_Store
+/supabase/.temp/
+
+# iOS
+/ios/ServiceFlow.xcodeproj/
+/ios/Config/Signing.xcconfig
+/ios/Config/sentry-build-token
+/ios/ServiceFlowKit/.build/
+/ios/ServiceFlowKit/.swiftpm/
+/ios/build/
+*.xcuserstate
+xcuserdata/
+
+# Cloudflare media Worker
+/cloudflare/project-media-worker/node_modules/
+/cloudflare/project-media-worker/.dev.vars
+/cloudflare/project-media-worker/.wrangler/
+/cloudflare/project-media-worker/supabase/.temp/
+
+# Never publish local credentials, assistant records or generated artifacts.
+.ccb/
+.env
+.env.*
+!.env.example
+**/.release-private/
+**/local.properties
+**/node_modules/
+**/.next/
+**/.test-dist/
+**/.gradle/
+**/.kotlin/
+**/.idea/
+**/build/
+**/.wrangler/
+**/.dev.vars
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+
+/ios/Config/Local.xcconfig

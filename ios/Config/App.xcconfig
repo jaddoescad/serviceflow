@@ -1,0 +1,9 @@
+// Configure this installation in git-ignored Local.xcconfig.
+SUPABASE_URL =
+SUPABASE_PUBLISHABLE_KEY =
+PROJECT_MEDIA_API_URL =
+SENTRY_DSN =
+SERVICEFLOW_BUNDLE_ID = org.example.serviceflow
+LOCATION_TRACKING_ENABLED = YES
+#include? "Local.xcconfig"
+#include? "Signing.xcconfig"

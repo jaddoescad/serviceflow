@@ -1,0 +1,359 @@
+@import "tailwindcss";
+
+/* Design tokens (Attio-like: white canvas, hairlines, near-black primary,
+   colour only for status). Components use these variables, never raw hex. */
+/* .light-page: a customer page shown inside a staff page (the proposal page
+   builder) keeps the light colours whatever the staff theme. */
+:root,
+.light-page {
+  /* Surfaces */
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f7f8;
+  --color-hover: #f4f4f5;
+  --color-row-hover: #fafafa;
+  --color-selected: #ececee;
+
+  /* Lines */
+  --color-border: #ebebed;
+  --color-border-strong: #dcdcdf;
+
+  /* Text */
+  --color-heading: #111113;
+  --color-text: #2b2b30;
+  --color-muted: #6b6b74;
+  --color-faint: #9b9ba3;
+
+  /* Primary action: near-black */
+  --color-primary: #111113;
+  --color-primary-hover: #2b2b30;
+  --color-primary-ink: #ffffff;
+
+  /* Accent: links, focus, selection */
+  --color-brand: #2f6bff;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: #edf2ff;
+  --color-brand-strong: #2456d8;
+  --focus-ring: 0 0 0 3px rgba(47, 107, 255, 0.15);
+
+  /* Status tints: background / text */
+  --tag-gray-bg: #f2f2f4;
+  --tag-gray-text: #4b4b55;
+  --tag-blue-bg: #eaf1ff;
+  --tag-blue-text: #1f56d6;
+  --tag-green-bg: #e7f6ee;
+  --tag-green-text: #16794a;
+  --tag-yellow-bg: #fdf4d6;
+  --tag-yellow-text: #8a6200;
+  --tag-orange-bg: #fff0e4;
+  --tag-orange-text: #b4540b;
+  --tag-red-bg: #fdecec;
+  --tag-red-text: #b42323;
+  --tag-red-border: #f3c7c7;
+  --tag-purple-bg: #f1ecfd;
+  --tag-purple-text: #6a3fd0;
+
+  /* Semantic aliases kept for existing components */
+  --color-good: var(--tag-green-text);
+  --color-good-soft: var(--tag-green-bg);
+  --color-warn: var(--tag-yellow-text);
+  --color-warn-soft: var(--tag-yellow-bg);
+  --color-bad: var(--tag-red-text);
+  --color-bad-soft: var(--tag-red-bg);
+  --color-chip-muted: var(--tag-gray-bg);
+  --chart-grid: #ebebed;
+  --chart-axis: #9b9ba3;
+
+  /* Shape and depth: panels are flat; only floating things get a shadow */
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-control: 6px;
+  --shadow: none;
+  --shadow-pop: 0 8px 24px rgba(17, 17, 19, 0.08), 0 0 0 1px rgba(17, 17, 19, 0.05);
+  --shadow-pop-lite: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --color-backdrop: rgba(0, 0, 0, 0.3);
+
+  /* Type */
+  --font-display: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --display-space: -0.011em;
+
+  /* Sidebar (light) */
+  --sidebar-bg: #fafafa;
+  --sidebar-surface: var(--color-hover);
+  --sidebar-active: var(--color-selected);
+  --sidebar-border: var(--color-border);
+  --sidebar-text: var(--color-text);
+  --sidebar-muted: var(--color-muted);
+
+  color-scheme: light;
+}
+
+/* Dark theme. Staff pages default to it; the account menu toggles it and the
+   root layout applies the saved choice before first paint. Customer pages
+   never get data-theme, so they stay light. */
+:root[data-theme="dark"] {
+  --color-bg: #0e0e10;
+  --color-surface: #131315;
+  --color-surface-2: #19191c;
+  --color-hover: #1f1f23;
+  --color-row-hover: #18181b;
+  --color-selected: #2a2a2f;
+
+  --color-border: #26262b;
+  --color-border-strong: #35353b;
+
+  --color-heading: #f4f4f5;
+  --color-text: #dadade;
+  --color-muted: #9d9da6;
+  --color-faint: #6e6e78;
+
+  --color-primary: #f4f4f5;
+  --color-primary-hover: #dadade;
+  --color-primary-ink: #111113;
+
+  --color-brand: #4d82ff;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: #172241;
+  --color-brand-strong: #86a8ff;
+  --focus-ring: 0 0 0 3px rgba(77, 130, 255, 0.3);
+
+  --tag-gray-bg: #242428;
+  --tag-gray-text: #b6b6bf;
+  --tag-blue-bg: #172241;
+  --tag-blue-text: #8fb0ff;
+  --tag-green-bg: #11291c;
+  --tag-green-text: #5fd08f;
+  --tag-yellow-bg: #2c250f;
+  --tag-yellow-text: #e3c25c;
+  --tag-orange-bg: #321f10;
+  --tag-orange-text: #f0a062;
+  --tag-red-bg: #341718;
+  --tag-red-text: #ff8b8b;
+  --tag-red-border: #5c2729;
+  --tag-purple-bg: #231a3c;
+  --tag-purple-text: #b89cff;
+
+  --chart-grid: #26262b;
+  --chart-axis: #6e6e78;
+
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-pop-lite: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --color-backdrop: rgba(0, 0, 0, 0.6);
+
+  --sidebar-bg: #0e0e10;
+
+  color-scheme: dark;
+}
+
+/* A shadow can't lift a dialog off a dark page, so dark dialogs sit one step
+   lighter than the page instead, with their controls stepped up to match. */
+:root[data-theme="dark"] :is([role="dialog"], [role="alertdialog"], dialog) {
+  --color-surface: #1c1c1f;
+  --color-surface-2: #232327;
+  --color-hover: #2a2a2e;
+  --color-row-hover: #222226;
+  --color-selected: #313136;
+  --color-border: #2f2f34;
+  --color-border-strong: #3e3e44;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+/* UI text is 13px, but the root stays at the browser's 16px so Tailwind's rem
+   scale keeps its real sizes (h-8 = 32px controls, text-xs = 12px). */
+body {
+  font-size: 13px;
+}
+
+/* Page layout. Every page opens with the 56px top bar (PageHeader, .page-bar);
+   tab and filter bars (.page-subbar) sit directly under it. Both span the full
+   width over the gutter, and content below starts --page-pad-y further down.
+   Full-bleed routes (photos, calculator) take the whole area. */
+.app-content {
+  --gutter: 1rem;
+  --page-pad-y: 1.25rem;
+  padding: var(--page-pad-y) var(--gutter);
+}
+@media (min-width: 1024px) {
+  .app-content {
+    --gutter: 1.5rem;
+    --page-pad-y: 1.5rem;
+  }
+}
+.app-content:has(> [data-app-content="full-bleed"]) {
+  padding: 0;
+}
+
+/* Width of the desktop sidebar, for bars that float over the page. */
+:root {
+  --sidebar-w: 232px;
+}
+:root:has([data-sidebar="collapsed"]) {
+  --sidebar-w: 3.5rem;
+}
+.page-bar,
+.page-subbar {
+  margin: 0 calc(-1 * var(--gutter)) var(--page-pad-y);
+  padding-inline: var(--gutter);
+}
+.page-bar:first-child,
+.page-bar + .page-subbar,
+.page-subbar + .page-subbar {
+  margin-top: calc(-1 * var(--page-pad-y));
+}
+
+/* List pages, boards and calendars: edge to edge and exactly one viewport
+   tall, so their table or board runs to the bottom and scrolls inside.
+   Phones keep normal page scrolling. */
+.page-fill {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--page-pad-y)) calc(-1 * var(--gutter));
+}
+.page-fill > .page-bar,
+.page-fill > .page-subbar {
+  margin: 0;
+}
+@media (min-width: 768px) {
+  .page-fill {
+    height: 100svh;
+    min-height: 30rem;
+  }
+}
+
+/* Default border colors live in the base layer so border-color utilities
+   (active tab underlines, focus rings, spinners) can override them. */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: var(--display-space);
+}
+
+/* High-contrast selection — brand-soft was invisible on brand-soft surfaces
+   (e.g. chat bubbles), which made text look unselectable. */
+::selection {
+  background: var(--color-brand);
+  color: var(--color-brand-ink);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-border) 80%, var(--color-muted));
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Scrollable strips (tabs, sidebar) scroll without a visible bar, like Attio. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Customer documents (/p, /co, /i): "Download PDF" prints a clean letter-size
+   page without the buttons, the accept form or the photo viewer. */
+@media print {
+  @page public-document {
+    size: letter;
+    margin: 0.6in;
+  }
+  .public-document {
+    page: public-document;
+    min-height: 0;
+    background: white;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .public-document .public-document-noprint {
+    display: none;
+  }
+  .public-document-main {
+    padding: 0;
+  }
+  .public-document-line,
+  .public-document-totals,
+  .public-document-file,
+  .public-document-photo,
+  .public-document-keep {
+    break-inside: avoid;
+  }
+  .public-document-photos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* A line item's description (proposals, change orders, invoices, customer
+   pages and print): small headings, tidy lists, quiet text. */
+.item-description {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.item-description > :first-child {
+  margin-top: 0;
+}
+.item-description p {
+  margin-top: 4px;
+}
+.item-description h3 {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.item-description ul,
+.item-description ol {
+  margin-top: 2px;
+  padding-left: 18px;
+}
+.item-description ul {
+  list-style: disc;
+}
+.item-description ol {
+  list-style: decimal;
+}
+.item-description li::marker {
+  color: var(--color-faint);
+}
+.item-description strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.item-description a {
+  color: var(--color-brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.item-description-field[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--color-faint);
+  pointer-events: none;
+}
+
+/* Dropdowns draw their own arrow, set in from the edge, in place of the
+   browser's (which hugs the border). */
+.select-chevron {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a93' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px;
+}

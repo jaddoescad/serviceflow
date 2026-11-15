@@ -1,0 +1,6 @@
+ServiceFlow
+Copyright (C) 2026 ServiceFlow contributors
+
+The original source in this snapshot is licensed under GNU AGPL version 3 only (AGPL-3.0-only); see LICENSE. Third-party dependencies retain their own licenses. The license does not grant trademark rights or imply endorsement of independently operated installations.
+
+The Gradle wrapper retains its embedded upstream license. Dependency metadata is recorded in docs/dependency-licenses.json. No node_modules, signing material or compiled application distributions are included. Distributors bundling dependencies must preserve their applicable licenses and notices, including those of Sentry CLI, libvips/Sharp, MPL-licensed components and attribution-licensed data. The application source license does not replace those terms.
