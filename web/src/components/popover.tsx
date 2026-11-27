@@ -3,12 +3,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "./ui";
 
-/** A trigger with a panel under it that closes on an outside click or Escape. */
+/** A trigger with a floating panel above or below it that closes on an outside click or Escape. */
 export function Popover({
   open,
   onOpenChange,
   trigger,
   align = "start",
+  side = "bottom",
   className,
   children,
 }: {
@@ -16,6 +17,7 @@ export function Popover({
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   align?: "start" | "end";
+  side?: "bottom" | "top";
   className?: string;
   children: ReactNode;
 }) {
@@ -25,17 +27,20 @@ export function Popover({
 
   useEffect(() => {
     if (!open) return;
-    function outside(event: MouseEvent) {
+    function outside(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) change.current(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") change.current(false);
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        change.current(false);
+      }
     }
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
     return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
     };
   }, [open]);
 
@@ -45,7 +50,8 @@ export function Popover({
       {open ? (
         <div
           className={cn(
-            "absolute top-full z-30 mt-1 rounded-[var(--radius)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]",
+            "absolute z-30 rounded-[var(--radius)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]",
+            side === "top" ? "bottom-full mb-1.5" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
             className,
           )}

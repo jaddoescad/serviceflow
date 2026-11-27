@@ -1,7 +1,7 @@
 "use server";
 
 import { requireStaff } from "@/lib/auth";
-import type { BookingRules, BookingSettings, SuggestedTimes, WeeklyHours } from "@/lib/booking-types";
+import type { BookingRules, BookingSettings, Drive, SuggestedTimes, WeeklyHours } from "@/lib/booking-types";
 import { callEdge } from "./edge";
 import { staffRead, staffWrite, type ActionResult } from "./rpc";
 
@@ -49,5 +49,17 @@ export async function suggestTimes(input: {
     return await callEdge<SuggestedTimes>("booking", { ...input, address: input.address.trim() || null });
   } catch (reason) {
     return { error: reason instanceof Error ? reason.message : "Times couldn't load. Try again." };
+  }
+}
+
+/** Cached / Google Routes drive times for specific address pairs on the Appointments calendar. */
+export async function getDriveLegs(legs: [string, string][]): Promise<Record<string, Drive>> {
+  await requireStaff();
+  if (!legs.length) return {};
+  try {
+    const reply = await callEdge<{ drives?: Record<string, Drive> }>("booking", { legs: legs.slice(0, 80) });
+    return reply.drives ?? {};
+  } catch {
+    return {};
   }
 }

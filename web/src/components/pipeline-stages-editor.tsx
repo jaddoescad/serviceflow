@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deletePipelineStage, movePipelineStage, savePipelineStage } from "@/lib/actions/crm";
+import { deletePipelineStage, movePipelineStage, savePipelineStage, setPipelineStageHidden } from "@/lib/actions/crm";
 import { RECORD_STATUS_OPTIONS as STATUS_OPTIONS, type PipelineKey, type PipelineStage } from "@/lib/pipeline-types";
-import { ArrowDownIcon, ArrowUpIcon, Dot, TrashIcon, stageColors } from "./pipeline-ui";
+import { ArrowDownIcon, ArrowUpIcon, Dot, EyeIcon, EyeOffIcon, TrashIcon, stageColors } from "./pipeline-ui";
 import { ModalFooter, ProjectModal } from "./project-profile-panel";
 import { Button, Input, Select } from "./ui";
 
@@ -41,12 +41,15 @@ export function PipelineStagesEditor({
         id: stage.id,
         pipeline,
         name: patch.name ?? stage.name,
-        recordStatus: patch.recordStatus ?? stage.recordStatus,
+        recordStatus: patch.recordStatus ?? stage.recordStatus ?? "",
         isClosed: stage.isClosed,
       }),
     );
 
-  const columns = "items-center gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_6.5rem]";
+  const columns = "items-center gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_8.5rem]";
+  // The only column for a status is where cards land by status: hide it, not delete it.
+  const onlyForStatus = (stage: PipelineStage) =>
+    Boolean(stage.recordStatus) && !stages.some((other) => other.id !== stage.id && other.recordStatus === stage.recordStatus);
 
   return (
     <ProjectModal title="Edit columns" wide onClose={() => !pending && onClose()}>
@@ -75,7 +78,7 @@ export function PipelineStagesEditor({
               </span>
               <Select
                 aria-label={`What ${stage.name} counts as`}
-                value={stage.recordStatus}
+                value={stage.recordStatus ?? ""}
                 disabled={pending}
                 onChange={(event) => save(stage, { recordStatus: event.target.value })}
                 className="w-full"
@@ -110,8 +113,20 @@ export function PipelineStagesEditor({
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Delete ${stage.name}`}
+                  aria-label={stage.hidden ? `Show ${stage.name}` : `Hide ${stage.name}`}
+                  title={stage.hidden ? "Hidden while empty. Show on the board" : "Hide from the board while empty"}
                   disabled={pending}
+                  onClick={() => run(() => setPipelineStageHidden(stage.id, !stage.hidden))}
+                  className={`w-7 px-0 ${stage.hidden ? "text-[var(--color-faint)]" : ""}`}
+                >
+                  {stage.hidden ? <EyeOffIcon /> : <EyeIcon />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Delete ${stage.name}`}
+                  title={onlyForStatus(stage) ? "The only column for its status. Hide it instead" : undefined}
+                  disabled={pending || onlyForStatus(stage)}
                   onClick={() => {
                     if (window.confirm(`Delete the ${stage.name} column?`)) run(() => deletePipelineStage(stage.id));
                   }}

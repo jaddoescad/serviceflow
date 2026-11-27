@@ -253,8 +253,8 @@ export type DayPlan = { day: string; userId: string; open: number; close: number
 /**
  * Each day and person with open stretches, in the order of their best stretch:
  * their working hours that day, the visits inside them (one per time and
- * address), and blocks one appointment long, back to back from the start of
- * each stretch.
+ * address), and blocks one appointment long: each stretch's suggested time,
+ * then back to back around it.
  */
 export function dayPlans(context: Context, windows: Window[], minutes: number): DayPlan[] {
   const zone = context.timezone;
@@ -272,6 +272,8 @@ export function dayPlans(context: Context, windows: Window[], minutes: number): 
     if (!hours.length) continue;
     const open = Math.min(...hours.map((item) => instant(day, toMinutes(item.start), zone)));
     const close = Math.max(...hours.map((item) => instant(day, toMinutes(item.end), zone)));
+    const dayStart = instant(day, 0, zone);
+    const dayEnd = instant(day, 24 * 60, zone);
     const seen = new Set<string>();
     const visits: PlanVisit[] = context.appointments
       .filter((item) => item.userId === userId || item.userId === null)
@@ -281,7 +283,9 @@ export function dayPlans(context: Context, windows: Window[], minutes: number): 
         title: item.title?.trim() || null,
         location: item.location?.trim() || null,
       }))
-      .filter((item) => item.start < close && item.end > open)
+      // Show all timed visits on this local calendar day (including ones before open or at/after close,
+      // e.g. a 3:00 PM visit after 10 AM–3 PM booking hours) while skipping 24h all-day blocks.
+      .filter((item) => item.start < dayEnd && item.end > dayStart && item.end - item.start < 20 * 3_600_000)
       .sort((a, b) => a.start - b.start || a.end - b.end)
       .filter((item) => {
         const key = `${item.start}|${item.end}|${item.location ? addressKey(item.location) : ""}`;
@@ -289,18 +293,31 @@ export function dayPlans(context: Context, windows: Window[], minutes: number): 
         seen.add(key);
         return true;
       });
-    const blocks: PlanBlock[] = [];
-    const starts = group.flatMap((window) => window.starts).sort((a, b) => a.start - b.start);
-    let free = -Infinity;
-    for (const candidate of starts) {
-      if (candidate.start < free) continue;
-      const start = candidate.start;
-      const end = start + length;
-      free = end;
-      const before = visits.reduce<number | null>((found, item, index) => (item.end <= start ? index : found), null);
-      const after = visits.findIndex((item) => item.start >= end);
-      blocks.push({ start, end, before, after: after === -1 ? null : after });
+    // Each stretch's suggested time is a block exactly as offered (it hugs the
+    // visit next to it); the other blocks pack outward from it in both
+    // directions, so blocks stay back-to-back with any leftover time at the
+    // outer edge instead of trapped as a hole in the middle.
+    const taken: { start: number; end: number }[] = [];
+    const fits = (start: number) => !taken.some((item) => start < item.end && item.start < start + length);
+    const place = (start: number) => fits(start) && taken.push({ start, end: start + length });
+    for (const window of group) place(window.suggested.start);
+    for (const window of group) {
+      const anchor = window.suggested.start;
+      const ordered = [...window.starts].sort((a, b) => a.start - b.start);
+      for (let index = ordered.length - 1; index >= 0; index -= 1) {
+        if (ordered[index].start < anchor) place(ordered[index].start);
+      }
+      for (const candidate of ordered) {
+        if (candidate.start > anchor) place(candidate.start);
+      }
     }
+    const blocks: PlanBlock[] = taken
+      .sort((a, b) => a.start - b.start)
+      .map(({ start, end }) => {
+        const before = visits.reduce<number | null>((found, item, index) => (item.end <= start ? index : found), null);
+        const after = visits.findIndex((item) => item.start >= end);
+        return { start, end, before, after: after === -1 ? null : after };
+      });
     plans.push({ day, userId, open, close, visits, blocks });
   }
   return plans;

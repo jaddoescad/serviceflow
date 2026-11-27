@@ -118,6 +118,10 @@ export async function movePipelineStage(id: string, direction: -1 | 1) {
   return staffWrite("move_pipeline_stage", { requested_id: id, requested_direction: direction }, ["/pipeline", "/drips"]);
 }
 
+export async function setPipelineStageHidden(id: string, hidden: boolean) {
+  return staffWrite("set_pipeline_stage_hidden", { requested_id: id, requested_hidden: hidden }, ["/pipeline"]);
+}
+
 export async function deletePipelineStage(id: string) {
   return staffWrite("delete_pipeline_stage", { requested_id: id }, ["/pipeline", "/drips"]);
 }

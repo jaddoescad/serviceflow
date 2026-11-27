@@ -20,7 +20,8 @@ import {
 } from "@/lib/inbox-types";
 import type { MessageChannel } from "@/lib/messaging-types";
 import { AddCustomerDialog } from "./add-customer-dialog";
-import { BackIcon, ChatIcon, DocumentIcon, ImageIcon, MailIcon, PhoneIcon, linkStyle } from "../pipeline-ui";
+import { EmailCard } from "../email-card";
+import { BackIcon, ChatIcon, DocumentIcon, ImageIcon, PhoneIcon, linkStyle } from "../pipeline-ui";
 import { Badge, Button, Segmented, Spinner, buttonClassName, cn } from "../ui";
 import { settingsHref } from "@/lib/settings-pages";
 
@@ -172,6 +173,41 @@ function MessageItem({ message }: { message: ThreadMessage }) {
         ? MESSAGE_KIND_LABELS[message.kind]
         : null;
   const meta = [fmtClock(message.at), label, message.deliveredAt ? "Delivered" : null].filter(Boolean).join(" · ");
+  const failure =
+    message.error && (message.status === "failed" || message.status === "skipped") ? (
+      <p
+        className={cn(
+          "mt-0.5 max-w-[min(85%,560px)] px-1 text-right text-xs",
+          message.status === "failed" ? "text-[var(--tag-red-text)]" : "text-[var(--color-muted)]",
+        )}
+      >
+        {message.error}
+      </p>
+    ) : null;
+  if (message.channel === "email") {
+    return (
+      <li>
+        <EmailCard
+          outbound={outbound}
+          subject={message.subject}
+          body={message.body ? fmtMessageBody(message.body) : null}
+          meta={meta}
+          footer={
+            <>
+              {status ? (
+                <div className="mt-1 px-1">
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                </div>
+              ) : null}
+              {failure}
+            </>
+          }
+        >
+          <Attachments items={message.attachments} />
+        </EmailCard>
+      </li>
+    );
+  }
   return (
     <li className={cn("flex flex-col", outbound ? "items-end" : "items-start")}>
       <div
@@ -180,26 +216,16 @@ function MessageItem({ message }: { message: ThreadMessage }) {
           outbound ? "rounded-br-md bg-[var(--color-brand-soft)]" : "rounded-bl-md bg-[var(--color-surface-2)]",
         )}
       >
-        {message.channel === "email" && message.subject ? <p className="mb-1 font-semibold">{message.subject}</p> : null}
         {message.body ? <p className="whitespace-pre-line break-words">{fmtMessageBody(message.body)}</p> : null}
         <Attachments items={message.attachments} />
       </div>
       <div className="mt-1 flex items-center gap-1.5 px-1 text-xs text-[var(--color-faint)]">
-        {message.channel === "email" ? <MailIcon className="h-3 w-3" /> : <ChatIcon className="h-3 w-3" />}
-        <span className="sr-only">{message.channel === "email" ? "Email" : "Text"}</span>
+        <ChatIcon className="h-3 w-3" />
+        <span className="sr-only">Text</span>
         <span>{meta}</span>
         {status ? <Badge tone={status.tone}>{status.label}</Badge> : null}
       </div>
-      {message.error && (message.status === "failed" || message.status === "skipped") ? (
-        <p
-          className={cn(
-            "mt-0.5 max-w-[min(85%,560px)] px-1 text-right text-xs",
-            message.status === "failed" ? "text-[var(--tag-red-text)]" : "text-[var(--color-muted)]",
-          )}
-        >
-          {message.error}
-        </p>
-      ) : null}
+      {failure}
     </li>
   );
 }

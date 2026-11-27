@@ -11,7 +11,7 @@ import { SaveStatus, SettingsSection } from "./settings-section";
 // Monday first, as people read a work week.
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const WORK_WEEK: WeeklyHours[] = [1, 2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" }));
-const BREAKS = [0, 15, 30, 45];
+const BREAKS = [0, 10, 15, 30, 45];
 const DRIVES = [15, 30, 45, 60];
 
 function clock(time: string): string {
@@ -213,7 +213,7 @@ export function AvailabilitySettings({ settings }: { settings: BookingSettings }
         ))}
       </ul>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field label="Break between visits">
+        <Field label="Break between visits (on top of the drive)">
           <Select
             value={rules.bufferMinutes}
             disabled={pending}

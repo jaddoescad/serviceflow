@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { Agent, MaxTurnsExceededError, run, tool } from "@openai/agents";
 import type { AgentInputItem } from "@openai/agents";
 import { z } from "zod";
+import { hasGeminiKey, runGeminiToolLoop, type GeminiToolDef } from "@/lib/gemini";
 import { createClient } from "@/lib/supabase/server";
 import {
   CATALOG_BY_ID,
@@ -23,7 +24,7 @@ import { QuoteOp, applyOp, parseRoomsText } from "@/lib/calculator/operations";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const INSTRUCTIONS = `You are the estimating assistant inside Ottawa Painters' job calculator. You help fill out painting quotes fast.
+const INSTRUCTIONS = `You are the estimating assistant inside the company's job calculator. You help fill out painting quotes fast.
 
 Facts about the calculator:
 - Interior rooms are priced from Length × Width × Height in FEET. Rooms with no requested surface scope default to walls + ceiling included, 8 ft height.
@@ -130,11 +131,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Not authorized." }, { status: 403 });
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  if (!hasGeminiKey() && !process.env.OPENAI_API_KEY) {
     return NextResponse.json({
       ok: false,
       configured: false,
-      error: "OPENAI_API_KEY is not set in .env.local.",
+      error: "GEMINI_API_KEY is not set in .env.local.",
     });
   }
 
@@ -228,8 +229,31 @@ export async function POST(request: Request) {
     };
   };
 
-  const tools = [
-    tool({
+  type ToolSpec = {
+    name: string;
+    description: string;
+    schema: z.ZodType;
+    execute: (input: Record<string, unknown>) => Promise<string>;
+  };
+
+  const defineTool = <T extends z.ZodType>(spec: {
+    name: string;
+    description: string;
+    parameters: T;
+    execute: (input: z.infer<T>) => Promise<string>;
+  }): ToolSpec => ({
+    name: spec.name,
+    description: spec.description,
+    schema: spec.parameters,
+    execute: async (raw) => {
+      const parsed = spec.parameters.safeParse(raw);
+      if (!parsed.success) return `Invalid arguments: ${parsed.error.message}`;
+      return spec.execute(parsed.data);
+    },
+  });
+
+  const toolSpecs: ToolSpec[] = [
+    defineTool({
       name: "add_rooms_from_text",
       description:
         "Parse a free-form measurements message (e.g. 'living room 16x22, master 15x25 with trim, 2 doors') and add every room found.",
@@ -243,7 +267,7 @@ export async function POST(request: Request) {
         return `Added ${parsed.length} room(s). ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "add_room",
       description:
         "Add one interior room. surfaces is the complete exact selection; never add surfaces the user did not request.",
@@ -253,7 +277,7 @@ export async function POST(request: Request) {
         return `Room added. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "update_room",
       description: "Update fields on an existing room, referenced by its visible name.",
       parameters: z.object({
@@ -270,7 +294,7 @@ export async function POST(request: Request) {
         return `Updated. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "remove_room",
       description: "Remove a room by its visible name.",
       parameters: z.object({ room: z.string() }),
@@ -281,7 +305,7 @@ export async function POST(request: Request) {
         return `Removed. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "add_exterior_item",
       description:
         "Add an exterior line item (siding, soffits, fascia, gutters, doors, windows, deck, fence, prep hours…).",
@@ -304,7 +328,7 @@ export async function POST(request: Request) {
         return `Added ${found.id}. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "set_washing",
       description: "Set pressure washing: none, minimum, or big.",
       parameters: z.object({ choice: z.enum(["none", "minimum", "big"]) }),
@@ -313,7 +337,7 @@ export async function POST(request: Request) {
         return `Washing: ${choice}. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "set_paint_tier",
       description: "Choose the interior wall paint line: hp, superPaint, or duration.",
       parameters: z.object({ tier: z.enum(["hp", "superPaint", "duration"]) }),
@@ -322,7 +346,7 @@ export async function POST(request: Request) {
         return `Paint tier: ${tier}. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "bump_prices",
       description:
         "Raise or lower this quote's prices by a percentage (e.g. 5 = +5%, -10 = -10%). Interior rates scale directly; exterior markup scales so client prices move exactly.",
@@ -335,7 +359,7 @@ export async function POST(request: Request) {
         return `Rates bumped ${percent}% (${scope ?? "all"}). ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "set_status",
       description: "Set the quote status: draft, sent, won, or lost.",
       parameters: z.object({ status: z.enum(["draft", "sent", "won", "lost"]) }),
@@ -344,7 +368,7 @@ export async function POST(request: Request) {
         return `Status: ${status}.`;
       },
     }),
-    tool({
+    defineTool({
       name: "set_notes",
       description: "Replace the quote-level notes.",
       parameters: z.object({ notes: z.string() }),
@@ -353,7 +377,7 @@ export async function POST(request: Request) {
         return "Notes saved.";
       },
     }),
-    tool({
+    defineTool({
       name: "clear_quote",
       description: "Remove every room and exterior item from this quote (rates and name survive).",
       parameters: z.object({}),
@@ -362,7 +386,7 @@ export async function POST(request: Request) {
         return `Cleared. ${summarize()}`;
       },
     }),
-    tool({
+    defineTool({
       name: "get_interior_category_prices",
       description:
         "Get deterministic whole-dollar prices for one or more interior categories. Use this for every question about total walls, trim, ceilings, doors, or other interior category prices; never calculate those totals yourself.",
@@ -397,7 +421,7 @@ export async function POST(request: Request) {
         });
       },
     }),
-    tool({
+    defineTool({
       name: "get_summary",
       description: "Read the current quote: rooms, exterior items, prices, labour hours.",
       parameters: z.object({}),
@@ -418,6 +442,61 @@ ${summarize()}
 Current exact interior rates used by the formulas above:
 ${JSON.stringify(working.rates.interior)}`;
 
+  const encoder = new TextEncoder();
+
+  // Prefer OpenAI (`OPENAI_API_KEY`); fall back to Google Gemini only when OpenAI is not configured.
+  if (!process.env.OPENAI_API_KEY?.trim() && hasGeminiKey()) {
+    const geminiTools: GeminiToolDef[] = toolSpecs.map((spec) => ({
+      name: spec.name,
+      description: spec.description,
+      parametersJsonSchema: z.toJSONSchema(spec.schema) as Record<string, unknown>,
+      execute: spec.execute,
+    }));
+    const chatHistory = history.map((m) => ({
+      role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
+      content: m.content,
+    }));
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (payload: unknown) => controller.enqueue(encoder.encode(JSON.stringify(payload) + "\n"));
+        try {
+          const result = await runGeminiToolLoop({
+            system: instructions,
+            history: chatHistory,
+            tools: geminiTools,
+            maxTurns: 8,
+            onToolCall: (name, args) => send({ kind: "tool", label: toolLabel(name, JSON.stringify(args)) }),
+          });
+          if (result.maxTurnsExceeded) {
+            send({
+              kind: "final",
+              text: "I couldn't safely finish that estimate, so I left the calculator unchanged. Please retry with the target price and painting areas in one message.",
+              ops: [],
+            });
+          } else {
+            send({ kind: "final", text: result.text || "Done.", ops });
+          }
+        } catch (error) {
+          send({ kind: "error", error: error instanceof Error ? error.message : "Assistant request failed." });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, {
+      headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" },
+    });
+  }
+
+  const tools = toolSpecs.map((spec) =>
+    tool({
+      name: spec.name,
+      description: spec.description,
+      parameters: spec.schema as z.ZodObject<z.ZodRawShape>,
+      execute: spec.execute,
+    }),
+  );
+
   const agent = new Agent({
     name: "Calculator assistant",
     instructions,
@@ -437,7 +516,6 @@ ${JSON.stringify(working.rates.interior)}`;
 
   try {
     const result = await run(agent, input, { stream: true, maxTurns: 8 });
-    const encoder = new TextEncoder();
     // ndjson stream: {kind:"tool"} lines as the agent works, one {kind:"final"}
     // (or {kind:"error"}) line at the end carrying the reply text and the ops.
     const body = new ReadableStream({

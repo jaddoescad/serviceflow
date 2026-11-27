@@ -65,15 +65,28 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
-  // Anyone else must be a manager; they act on their own company.
-  const user = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: orgId, error: orgError } = await user.rpc("quo_manager_org");
-  if (orgError || typeof orgId !== "string") return json({ error: orgError?.message ?? "Not allowed" }, 403);
+  // Appointment workflows drafting in the background: the service role acting
+  // for one company (x-serviceflow-org), for reading calls' notes only.
+  const named = req.headers.get("x-serviceflow-org");
+  const system = token === serviceRoleKey && Boolean(named);
+  let orgId: string;
+  if (system) {
+    const { data: found } = await admin.from("organizations").select("id").eq("id", named!).maybeSingle();
+    if (!found?.id) return json({ error: "Not allowed" }, 403);
+    orgId = found.id as string;
+  } else {
+    // Anyone else must be a manager; they act on their own company.
+    const user = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error: orgError } = await user.rpc("quo_manager_org");
+    if (orgError || typeof data !== "string") return json({ error: orgError?.message ?? "Not allowed" }, 403);
+    orgId = data;
+  }
 
   const body = await req.json().catch(() => ({}));
+  if (system && body?.action !== "call-notes") return json({ error: "Not allowed" }, 403);
   try {
     switch (body?.action) {
       case "lines": {

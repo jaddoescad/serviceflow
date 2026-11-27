@@ -16,11 +16,13 @@ export const RECORD_STATUS_OPTIONS: Record<PipelineKey, [string, string][]> = {
     ["estimated", "Proposal in draft"],
     ["proposal_sent", "Proposal sent"],
     ["lost", "Lost"],
+    ["", "Nothing (plain column)"],
   ],
   jobs: [
     ["scheduled", "Not started"],
     ["active", "In progress"],
     ["completed", "Finished"],
+    ["", "Nothing (plain column)"],
   ],
 };
 
@@ -29,8 +31,11 @@ export type PipelineStage = {
   name: string;
   position: number;
   isClosed: boolean;
+  /** What the column counts as; empty for a plain column, which only holds the cards put in it. */
   recordStatus: string;
   dripsEnabled: boolean;
+  /** Off the board while it has no open card. */
+  hidden: boolean;
 };
 
 export type PipelineCardLabel = { id: string; name: string; color: string };

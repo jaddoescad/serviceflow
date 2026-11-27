@@ -47,6 +47,13 @@ export type OpenWindow = {
 /** A drive, from Google or the company's fallback minutes (then no distance). */
 export type Drive = { minutes: number; meters: number | null };
 
+/** Normalized symmetric address pair key matching `booking/slots.ts`. */
+export function drivePairKey(from: string, to: string): string {
+  const a = from.trim().toLowerCase().replace(/\s+/g, " ");
+  const b = to.trim().toLowerCase().replace(/\s+/g, " ");
+  return a < b ? `${a}\n${b}` : `${b}\n${a}`;
+}
+
 /** A visit already on an opened day. */
 export type DayVisit = {
   start: string;
@@ -56,6 +63,10 @@ export type DayVisit = {
   address: string | null;
   /** The drive on to the next visit; null for the last one. */
   next: Drive | null;
+  /** Drive from this visit to the new appointment being scheduled. */
+  driveFrom?: Drive | null;
+  /** Drive from the new appointment being scheduled to this visit. */
+  driveTo?: Drive | null;
 };
 
 /** An open block one appointment long, with the drive from the visit before it and to the one after (indexes into the day's visits). */
@@ -75,6 +86,8 @@ export type DrawnDay = {
   /** Their hours that day. */
   open: string;
   close: string;
+  /** Company buffer minutes between visits (used for flexible drag/resize guardrails). */
+  bufferMinutes?: number;
   visits: DayVisit[];
   blocks: DayBlock[];
 };

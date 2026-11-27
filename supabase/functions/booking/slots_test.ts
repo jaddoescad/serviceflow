@@ -203,7 +203,7 @@ Deno.test("a stretch near another visit comes before an earlier one across town"
   ]);
 });
 
-Deno.test("a drawn day has its visits once each and hour blocks back to back", () => {
+Deno.test("a drawn day has its visits once each, the suggested time as a block, and hour blocks around it", () => {
   const context: Context = {
     ...base,
     people: [{ ...scott, hours: [{ day: 2, start: "09:00", end: "17:00" }] }],
@@ -223,13 +223,74 @@ Deno.test("a drawn day has its visits once each and hour blocks back to back", (
   assert.equal(rest.length, 0);
   assert.equal(clock(plan.open), "9:00 AM");
   assert.equal(clock(plan.close), "5:00 PM");
-  assert.deepEqual(plan.visits.map((item) => [item.title, clock(item.start)]), [["Laura", "2:00 PM"]]);
-  // 9–1 before the visit (the drive to it fits after 12–1), and 3:15 after it.
-  assert.deepEqual(plan.blocks.map((block) => [clock(block.start), block.before, block.after]), [
-    ["9:00 AM", null, 0],
-    ["10:00 AM", null, 0],
-    ["11:00 AM", null, 0],
-    ["12:00 PM", null, 0],
-    ["3:15 PM", 0, null],
+  assert.deepEqual(plan.visits.map((item) => [item.title, clock(item.start)]), [
+    ["Laura", "2:00 PM"],
+    ["Evening", "6:00 PM"],
   ]);
+  // The time offered before the visit hugs it (12:45, the drive fits after);
+  // earlier hour blocks pack backward from it with no gap trapped in the middle,
+  // and 3:15 after it.
+  assert.equal(clock(windows.find((window) => window.starts[0].start < plan.visits[0].start)!.suggested.start), "12:45 PM");
+  assert.deepEqual(plan.blocks.map((block) => [clock(block.start), block.before, block.after]), [
+    ["9:45 AM", null, 0],
+    ["10:45 AM", null, 0],
+    ["11:45 AM", null, 0],
+    ["12:45 PM", null, 0],
+    ["3:15 PM", 0, 1],
+  ]);
+  // No two blocks overlap.
+  plan.blocks.slice(1).forEach((block, index) => assert.ok(plan.blocks[index].end <= block.start));
+});
+
+Deno.test("blocks in a free stretch pack outward from the suggested time with no interior gap", () => {
+  // 10 AM–3 PM with a 2 PM visit (5 min drive + 10 min break): free stretch is
+  // 10:00 AM–1:45 PM. Anchored at 12:45, blocks pack back-to-back as 10:45,
+  // 11:45, 12:45 instead of leaving a 45-minute hole from 12:00 to 12:45.
+  const beforeVisit: Context = {
+    ...base,
+    bufferMinutes: 10,
+    people: [{ ...scott, hours: [{ day: 2, start: "10:00", end: "15:00" }] }],
+    appointments: [{ userId: "scott", startsAt: iso(14), endsAt: iso(15), location: "next door", title: "Catherine" }],
+  };
+  const open = [{ day, times: openTimes(beforeVisit, day, 60, "1 Main St", 0, flat(5)) }];
+  const windows = openWindows(open, { days: [], window: "any" }, zone, 30);
+  const [plan] = dayPlans(beforeVisit, windows, 60);
+  assert.deepEqual(plan.blocks.map((block) => clock(block.start)), ["10:45 AM", "11:45 AM", "12:45 PM"]);
+
+  // Suggested time in the middle of a stretch (afternoon on a 9:15 AM–3:00 PM
+  // day -> 12:00 PM): packs cleanly backward and forward from 12:00 PM.
+  const middleAnchor: Context = {
+    ...base,
+    people: [{ ...scott, hours: [{ day: 2, start: "09:15", end: "15:00" }] }],
+  };
+  const openMid = [{ day, times: openTimes(middleAnchor, day, 60, "1 Main St", 0, flat(15)) }];
+  const windowsMid = openWindows(openMid, { days: [], window: "afternoon" }, zone, 30);
+  const [planMid] = dayPlans(middleAnchor, windowsMid, 60);
+  assert.deepEqual(planMid.blocks.map((block) => clock(block.start)), [
+    "10:00 AM",
+    "11:00 AM",
+    "12:00 PM",
+    "1:00 PM",
+    "2:00 PM",
+  ]);
+});
+
+Deno.test("dayPlans includes same-day visits at or after closing hours so the day view never looks empty", () => {
+  // 10 AM–3 PM booking hours with a 3:00 PM–4:00 PM visit (e.g. Alex Loro at 3:00 PM).
+  const afterClose: Context = {
+    ...base,
+    bufferMinutes: 15,
+    people: [{ ...scott, hours: [{ day: 2, start: "10:00", end: "15:00" }] }],
+    appointments: [
+      { userId: "scott", startsAt: iso(15), endsAt: iso(16), location: "6333 Paddler Way", title: "Alex Loro - On-Site Estimate" },
+    ],
+  };
+  const open = [{ day, times: openTimes(afterClose, day, 60, "1 Main St", 0, flat(30)) }];
+  const windows = openWindows(open, { days: [], window: "any" }, zone, 30);
+  const [plan] = dayPlans(afterClose, windows, 60);
+  assert.equal(plan.visits.length, 1);
+  assert.equal(plan.visits[0].title, "Alex Loro - On-Site Estimate");
+  assert.equal(clock(plan.visits[0].start), "3:00 PM");
+  // The suggested slot before 3:00 PM links its `after` drive band to that 3:00 PM visit.
+  assert.equal(plan.blocks.at(-1)?.after, 0);
 });

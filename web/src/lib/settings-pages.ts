@@ -5,7 +5,7 @@ export const SETTINGS_PAGES = [
   { id: "branding", label: "Branding & documents", sections: ["branding", "documents"] },
   { id: "proposal-page", label: "Customer proposal page", sections: ["proposal-page"] },
   { id: "templates", label: "Templates", sections: ["templates", "task-templates"] },
-  { id: "messaging", label: "Messaging & reviews", sections: ["quo", "email", "reviews"] },
+  { id: "messaging", label: "Messaging & reviews", sections: ["quo", "email", "gmail", "reviews"] },
   { id: "booking", label: "Leads & booking", sections: ["lead-intake", "availability"] },
   { id: "payments", label: "Online payments", sections: ["payments"] },
   { id: "integrations", label: "Integrations", sections: ["integrations", "calendar", "lead-agent"] },

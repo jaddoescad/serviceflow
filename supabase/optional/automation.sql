@@ -86,4 +86,66 @@ select cron.schedule(
 );
 
 
-select cron.schedule('workflow-follow-ups', '*/10 * * * *', 'select private.workflow_follow_ups_due()');
+-- Ask the web app to draft due workflow cards every minute (also sweeps due
+-- follow-ups and calendar bookings via workflow_enqueue_due_timers()).
+-- Requires Vault secrets `app_url` (your website origin) and `workflow_draft_secret`
+-- (matching the web app's WORKFLOW_CRON_SECRET).
+select cron.schedule(
+  'workflow-drafts',
+  '* * * * *',
+  $$
+  select net.http_post(
+    url := (
+      select decrypted_secret
+      from vault.decrypted_secrets
+      where name = 'app_url'
+      limit 1
+    ) || '/api/workflows/draft',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (
+        select decrypted_secret
+        from vault.decrypted_secrets
+        where name = 'workflow_draft_secret'
+        limit 1
+      )
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+  $$
+);
+
+-- Prune detailed workflow prompt/input snapshots older than 90 days.
+select cron.schedule(
+  'workflow-trail-detail',
+  '17 4 * * *',
+  $$update public.workflow_trail set detail = null where detail is not null and at < now() - interval '90 days'$$
+);
+
+-- Poll connected Gmail accounts every minute using the same Vault bearer secret as send-messages.
+select cron.schedule(
+  'gmail-sync',
+  '* * * * *',
+  $$
+  select net.http_post(
+    url := (
+      select decrypted_secret
+      from vault.decrypted_secrets
+      where name = 'project_url'
+      limit 1
+    ) || '/functions/v1/gmail-sync',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (
+        select decrypted_secret
+        from vault.decrypted_secrets
+        where name = 'messages_cron_secret'
+        limit 1
+      )
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000
+  );
+  $$
+);

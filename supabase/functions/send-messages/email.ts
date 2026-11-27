@@ -53,7 +53,7 @@ export async function sendEmail(
 // Leave room for MIME/base64 overhead under Cloudflare's 25 MiB message limit.
 const MAX_ATTACHMENT_BYTES = 17 * 1024 * 1024;
 
-async function loadAttachments(photos: EmailMessage["attachments"]) {
+export async function loadAttachments(photos: EmailMessage["attachments"]) {
   let remaining = MAX_ATTACHMENT_BYTES;
   const attachments = [];
   for (const [index, photo] of photos.entries()) {

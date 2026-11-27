@@ -1,10 +1,12 @@
 import { sendEmail } from "./email.ts";
+import { GmailSignInError, sendGmail, type GmailAccount, type GmailThread } from "./gmail.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 // Delivers queued customer messages (drips, appointment and job reminders,
 // and messages staff send with a proposal, change order or invoice, or as a
-// reply). Runs every minute from pg_cron. Email goes through the authenticated Cloudflare
-// email relay; texts go through each company's own Quo number and API key,
+// reply). Runs every minute from pg_cron. Email goes out from the company's
+// Gmail when it's connected (a reply joins the customer's thread), otherwise
+// through the authenticated Cloudflare email relay; texts go through each company's own Quo number and API key,
 // saved in Settings. When INBOUND_EMAIL_DOMAIN is set, customers' email
 // replies go to reply+<message id>@ that domain and land in the inbox. Photos
 // staff attach are emailed as attachments; Quo's API can't send picture
@@ -25,6 +27,8 @@ type Claimed = {
   replyTo: string | null;
   quoApiKey: string | null;
   quoFrom: string | null;
+  gmail: GmailAccount | null;
+  thread: GmailThread | null;
 };
 
 type Outcome = { status: "sent" | "failed" | "skipped"; error?: string; providerId?: string };
@@ -67,10 +71,19 @@ Deno.serve(async (req) => {
       const button = message.kind === "document" && message.documentPath
         ? { url: documentLink, label: `View ${DOCUMENT_NOUNS[message.documentPath.split("/")[1]] ?? "document"}` }
         : undefined;
-      outcome =
-        message.channel === "email"
-          ? await sendEmail(message, fill(message.subject ?? ""), fill(message.body), button)
-          : await sendText(message, fill(message.body));
+      if (message.channel !== "email") {
+        outcome = await sendText(message, fill(message.body));
+      } else if (message.gmail) {
+        try {
+          outcome = await sendGmail({ ...message, gmail: message.gmail }, fill(message.subject ?? ""), fill(message.body), button);
+        } catch (reason) {
+          // Gmail's sign-in was refused (disconnected): the relay still delivers it.
+          if (!(reason instanceof GmailSignInError)) throw reason;
+          outcome = await sendEmail(message, fill(message.subject ?? ""), fill(message.body), button);
+        }
+      } else {
+        outcome = await sendEmail(message, fill(message.subject ?? ""), fill(message.body), button);
+      }
     } catch (reason) {
       outcome = { status: "failed", error: reason instanceof Error ? reason.message : String(reason) };
     }

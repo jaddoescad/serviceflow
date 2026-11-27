@@ -6,6 +6,8 @@ import { createServerClient } from "@supabase/ssr";
 // The home page, privacy policy and terms are public (Google's OAuth review needs them).
 const PUBLIC_PATHS = [
   "/login", "/signup", "/auth", "/p/", "/co/", "/i/", "/u/", "/portal/", "/api/pay/", "/api/stripe/",
+  // Called by pg_cron with its own secret.
+  "/api/workflows/draft",
   "/about", "/privacy", "/terms",
 ];
 

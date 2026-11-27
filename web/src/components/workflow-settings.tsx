@@ -4,16 +4,25 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { saveAvailability } from "@/lib/actions/booking";
 import dynamic from "next/dynamic";
-import { lookUpAreaAddress, saveWorkflowArea, saveWorkflowSettings } from "@/lib/actions/workflows";
+import { lookUpAreaAddress, removeWorkflowAiOff, saveWorkflowArea, saveWorkflowOptions } from "@/lib/actions/workflows";
 import type { CalendarConnection } from "@/lib/actions/calendar";
 import type { BookingPerson } from "@/lib/booking-types";
-import { insideOutline, type WorkflowSettings, type WorkflowSkill } from "@/lib/workflow-types";
+import { AI_OFF_CATEGORIES, insideOutline, type WorkflowAiOff, type WorkflowSettings } from "@/lib/workflow-types";
 import type { Outline, TriedPlace } from "./workflow-area-map";
 import { PersonHours, hoursSummary } from "./settings/availability-settings";
 import { SaveStatus, SettingsSection } from "./settings/settings-section";
-import { Button, Field, Input, Select, Tag, Textarea, buttonClassName } from "./ui";
+import { Button, Field, Input, Select, Tag, buttonClassName } from "./ui";
 
 const LENGTHS = [30, 45, 60, 90, 120];
+/** How long a time texted to someone is kept from other customers. */
+const HOLDS: [number, string][] = [
+  [0, "Don't hold"],
+  [30, "30 min"],
+  [60, "1 hour"],
+  [120, "2 hours"],
+  [240, "4 hours"],
+  [1440, "24 hours"],
+];
 
 // Leaflet needs the browser.
 const AreaMap = dynamic(() => import("./workflow-area-map").then((module) => module.AreaMap), {
@@ -32,13 +41,14 @@ const OTTAWA_OUTLINE: Outline = [
 // Google sends you back to this tab.
 const CONNECT_URL = "/api/google-calendar/connect?from=workflows";
 
-/** Appointment workflows › Settings: the salespeople it books, the prompt and skills, the visit length. */
+/** Appointment workflows › Settings: the salespeople it books and their hours, the service area, ignored numbers, the visit length. Asmaa's prompts are on the Flows tab. */
 export function WorkflowSettingsForm({
   settings,
   team,
   me,
   myCalendar,
   calendarFailed,
+  aiOff,
 }: {
   settings: WorkflowSettings;
   /** Everyone, with their hours (get_booking_settings). */
@@ -48,25 +58,23 @@ export function WorkflowSettingsForm({
   myCalendar: CalendarConnection;
   /** Google came back without connecting. */
   calendarFailed: boolean;
+  /** Numbers Asmaa never reads. */
+  aiOff: WorkflowAiOff[];
 }) {
   const router = useRouter();
-  const [prompt, setPrompt] = useState(settings.prompt);
-  const [skills, setSkills] = useState<WorkflowSkill[]>(settings.skills);
   const [minutes, setMinutes] = useState(settings.minutes);
   const [followUps, setFollowUps] = useState(settings.followUpMax ?? 3);
+  const [holdMinutes, setHoldMinutes] = useState(settings.holdMinutes ?? 60);
   const [status, setStatus] = useState<{ error?: string; message?: string }>({});
   const [pending, startTransition] = useTransition();
 
   function save() {
     startTransition(async () => {
-      const result = await saveWorkflowSettings(prompt, skills, minutes, followUps);
+      const result = await saveWorkflowOptions(minutes, followUps, holdMinutes);
       setStatus(result.ok ? { message: "Saved" } : { error: result.error ?? "Couldn't save." });
       if (result.ok) router.refresh();
     });
   }
-
-  const editSkill = (index: number, patch: Partial<WorkflowSkill>) =>
-    setSkills((current) => current.map((skill, at) => (at === index ? { ...skill, ...patch } : skill)));
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -74,58 +82,12 @@ export function WorkflowSettingsForm({
 
       <ServiceArea settings={settings} />
 
-      <SettingsSection
-        id="prompt"
-        title="Prompt"
-        description="Everything the AI is told: its job, when to text, book, wait, close or send to Needs you, how texts should sound, and what to know about your company. It reads each card's conversation, history and open times, and answers in a fixed format."
-      >
-        <Textarea
-          aria-label="Prompt"
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          rows={28}
-          maxLength={20000}
-          className="font-mono text-[12.5px] leading-5"
-          placeholder="You help a painting company's office book on-site estimates…"
-        />
-      </SettingsSection>
-
-      <SettingsSection id="skills" title="Skills" description="Extra instructions for specific situations.">
-        <div className="flex flex-col gap-4">
-          {skills.map((skill, index) => (
-            <div key={index} className="flex flex-col gap-2 border-b border-[var(--color-border)] pb-4 last:border-b-0">
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Field label="Title">
-                    <Input value={skill.title} maxLength={80} onChange={(event) => editSkill(index, { title: event.target.value })} />
-                  </Field>
-                </div>
-                <Button type="button" variant="ghost" onClick={() => setSkills((current) => current.filter((_, at) => at !== index))}>
-                  Remove
-                </Button>
-              </div>
-              <Field label="Prompt">
-                <Textarea
-                  value={skill.prompt}
-                  rows={4}
-                  maxLength={4000}
-                  onChange={(event) => editSkill(index, { prompt: event.target.value })}
-                />
-              </Field>
-            </div>
-          ))}
-          <div>
-            <Button type="button" variant="secondary" onClick={() => setSkills((current) => [...current, { title: "", prompt: "" }])}>
-              Add skill
-            </Button>
-          </div>
-        </div>
-      </SettingsSection>
+      <AiOffList numbers={aiOff} />
 
       <SettingsSection
         id="length"
         title="Estimate length and follow-ups"
-        description="How long a booked estimate takes, and how many texts in a row can go unanswered before a card closes. Follow-up wording and timing are in the Follow-ups skill."
+        description="How long a booked estimate takes, how long a time we texted someone is kept from everyone else, and how many texts in a row can go unanswered before a card closes. Follow-up wording and timing are in the Follow-up step on the Flows tab."
         footer={
           <>
             <SaveStatus {...status} />
@@ -141,6 +103,15 @@ export function WorkflowSettingsForm({
               {LENGTHS.map((value) => (
                 <option key={value} value={value}>
                   {value < 60 ? `${value} min` : value === 60 ? "1 hour" : `${value / 60} hours`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Hold a texted time for">
+            <Select value={holdMinutes} onChange={(event) => setHoldMinutes(Number(event.target.value))}>
+              {HOLDS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </Select>
@@ -222,7 +193,7 @@ function ServiceArea({ settings }: { settings: WorkflowSettings }) {
     <SettingsSection
       id="area"
       title="Service area"
-      description="Where you book estimates. An address outside it gets no times: the AI asks where the project is, and once it's clear the project is outside, kindly says we don't work there. Addresses with no city are looked up near the city below."
+      description="Where you book estimates. An address outside it gets no times: Asmaa asks where the project is, and once it's clear the project is outside, kindly says we don't work there. Addresses with no city are looked up near the city below."
       footer={
         <>
           <SaveStatus {...status} />
@@ -319,6 +290,59 @@ function kmFrom(a: { lat: number; lng: number }, b: { lat: number; lng: number }
   const rad = Math.PI / 180;
   const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
   return 12_742 * Math.asin(Math.sqrt(h));
+}
+
+/** "(555) 555-0138" from "5555550138". */
+const phoneLabel = (digits: string) =>
+  digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits;
+
+/** Numbers marked not a customer (crew, suppliers…): their texts and calls don't make cards. */
+function AiOffList({ numbers }: { numbers: WorkflowAiOff[] }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [removing, startRemoving] = useTransition();
+
+  function remove(phone: string) {
+    setError("");
+    startRemoving(async () => {
+      const result = await removeWorkflowAiOff(phone);
+      if (!result.ok) setError(result.error ?? "Couldn't remove it.");
+      else router.refresh();
+    });
+  }
+
+  return (
+    <SettingsSection
+      id="ai-off"
+      title="Ignored numbers"
+      description="Numbers Asmaa never reads: crew, subcontractors, suppliers, job applicants, spam. Their texts and calls still show in the communication panel and the Inbox, but they never make a card. The team's own phones are always off. Add one with “Ignore this number” under ⋯ on a Maybe lead card."
+    >
+      {numbers.length ? (
+        <ul className="divide-y divide-[var(--color-border)]">
+          {numbers.map((number) => (
+            <li key={number.phone} className="flex items-center gap-3 py-2 text-[13px]">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-[var(--color-heading)]">
+                  {number.name ?? phoneLabel(number.phone)}
+                  {number.name ? <span className="font-normal text-[var(--color-muted)]"> · {phoneLabel(number.phone)}</span> : null}
+                </span>
+                <span className="block truncate text-xs text-[var(--color-muted)]">
+                  {AI_OFF_CATEGORIES.find((category) => category.id === number.category)?.name ?? "Other"}
+                  {number.note ? ` · ${number.note}` : ""}
+                </span>
+              </span>
+              <Button type="button" variant="secondary" disabled={removing} onClick={() => remove(number.phone)}>
+                Turn AI back on
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13px] text-[var(--color-muted)]">None yet.</p>
+      )}
+      {error ? <p className="mt-2 text-[13px] text-[var(--color-bad)]">{error}</p> : null}
+    </SettingsSection>
+  );
 }
 
 /**

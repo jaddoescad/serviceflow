@@ -72,7 +72,13 @@ const GROUPS: { title?: string; links: NavLink[] }[] = [
     ],
   },
   { title: "Marketing", links: [{ href: "/drips", label: "Drips" }] },
-  { title: "Company", links: [{ href: "/settings", label: "Settings" }] },
+  {
+    title: "Company",
+    links: [
+      { href: "/sops", label: "SOPs" },
+      { href: "/settings", label: "Settings" },
+    ],
+  },
   {
     title: "Resources",
     links: [

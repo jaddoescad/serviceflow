@@ -69,7 +69,7 @@ async function createEmployee(
   if (role === "admin" && actor.role !== "admin")
     throw httpError("Only admins can create admins", 403);
   const suppliedPassword = optional(body.password);
-  const password = suppliedPassword || `SF-${crypto.randomUUID()}-aA1!`;
+  const password = suppliedPassword || generateTemporaryPassword();
   const { data: authData, error: authError } =
     await supabase.auth.admin.createUser({
       email,
@@ -164,6 +164,27 @@ async function changeAccount(
       error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400,
     );
   return { employee: data };
+}
+
+function generateTemporaryPassword() {
+  const words = [
+    "Amber", "Apple", "Aspen", "Badge", "Baker", "Birch", "Bloom", "Brook",
+    "Brush", "Cabin", "Cedar", "Chalk", "Cider", "Cliff", "Cloud", "Clover",
+    "Coast", "Coral", "Craft", "Creek", "Crest", "Crown", "Daisy", "Delta",
+    "Dune", "Eagle", "Ember", "Fern", "Field", "Finch", "Flame", "Flint",
+    "Flora", "Frost", "Grove", "Haven", "Hazel", "Heron", "Honey", "Ivory",
+    "Larch", "Lemon", "Linen", "Maple", "Marsh", "Meadow", "Mint", "Moss",
+    "North", "Ochre", "Olive", "Otter", "Pebble", "Pine", "Plum", "Porch",
+    "Quail", "Quartz", "Ridge", "River", "Robin", "Sage", "Slate", "Spruce",
+    "Stone", "Storm", "Sunny", "Swift", "Thorn", "Timber", "Trail", "Tulip",
+    "Vale", "Walnut", "Willow", "Wren",
+  ];
+  const bytes = new Uint32Array(3);
+  crypto.getRandomValues(bytes);
+  const first = words[bytes[0] % words.length];
+  const second = words[bytes[1] % words.length];
+  const digits = 1000 + (bytes[2] % 9000);
+  return `${first}-${second}-${digits}`;
 }
 
 function roleValue(value: unknown) {

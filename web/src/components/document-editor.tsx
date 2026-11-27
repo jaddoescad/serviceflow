@@ -12,6 +12,7 @@ import {
   renameDocumentTemplate,
   saveDocumentTemplate,
 } from "@/lib/actions/document-templates";
+import { deleteSop, getSop, renameSop, saveSop } from "@/lib/actions/sops";
 import { deleteDocument, loadPageDocument, renameDocument, savePageDocument } from "@/lib/actions/project-documents";
 import {
   PROJECT_DOCUMENTS_BUCKET,
@@ -67,18 +68,26 @@ function hasContent(html: string): boolean {
   return richTextToPlain(html).length > 0 || /<(img|table|hr)\b/i.test(html);
 }
 
-/** A job's page, or a company template (no project) every new job gets a copy of. */
+/** A job's page, a company template, or a company SOP. */
 export function DocumentEditor({
   document: page,
   canEdit,
+  kind,
 }: {
   document: ProjectPageDocument | DocumentTemplate;
   canEdit: boolean;
+  kind?: "project" | "template" | "sop";
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const projectId = "projectId" in page ? page.projectId : null;
-  const listHref = projectId ? dealHref(projectId, "documents") : settingsHref("templates");
+  const resolvedKind = kind ?? (projectId ? "project" : "template");
+  const listHref =
+    resolvedKind === "sop"
+      ? "/sops"
+      : projectId
+        ? dealHref(projectId, "documents")
+        : settingsHref("templates");
 
   const editor = useRef<HTMLDivElement>(null);
   const printRoot = useRef<HTMLDivElement>(null);
@@ -124,14 +133,21 @@ export function DocumentEditor({
       const html = editor.current.innerHTML;
       const bodyHtml = hasContent(html) ? html : "";
       try {
-        const result = projectId
-          ? await savePageDocument({
-              projectId,
-              documentId: page.id,
-              bodyHtml,
-              expectedUpdatedAt: expectedUpdatedAt.current,
-            })
-          : await saveDocumentTemplate({ templateId: page.id, bodyHtml, expectedUpdatedAt: expectedUpdatedAt.current });
+        const result =
+          resolvedKind === "sop"
+            ? await saveSop({ sopId: page.id, bodyHtml, expectedUpdatedAt: expectedUpdatedAt.current })
+            : projectId
+              ? await savePageDocument({
+                  projectId,
+                  documentId: page.id,
+                  bodyHtml,
+                  expectedUpdatedAt: expectedUpdatedAt.current,
+                })
+              : await saveDocumentTemplate({
+                  templateId: page.id,
+                  bodyHtml,
+                  expectedUpdatedAt: expectedUpdatedAt.current,
+                });
         if (result.ok && result.updatedAt) {
           expectedUpdatedAt.current = result.updatedAt;
           setSave({ status: "saved", at: result.updatedAt });
@@ -150,7 +166,7 @@ export function DocumentEditor({
         return false;
       }
     });
-  }, [enqueue, page.id, projectId]);
+  }, [enqueue, page.id, projectId, resolvedKind]);
 
   const changed = useCallback(() => {
     if (!editor.current) return;
@@ -177,7 +193,13 @@ export function DocumentEditor({
     show(page.bodyHtml);
     // Reopening a page can render Next's cached copy from before the last
     // edits; fetch the saved version unless the person has started typing.
-    void (projectId ? loadPageDocument(projectId, page.id) : getDocumentTemplate(page.id)).then((latest) => {
+    void (
+      resolvedKind === "sop"
+        ? getSop(page.id)
+        : projectId
+          ? loadPageDocument(projectId, page.id)
+          : getDocumentTemplate(page.id)
+    ).then((latest) => {
       if (!latest || dirty.current || latest.updatedAt === expectedUpdatedAt.current) return;
       expectedUpdatedAt.current = latest.updatedAt;
       show(latest.bodyHtml);
@@ -191,7 +213,7 @@ export function DocumentEditor({
         /* older browsers keep their defaults */
       }
     }
-  }, [canEdit, page.bodyHtml, page.id, projectId]);
+  }, [canEdit, page.bodyHtml, page.id, projectId, resolvedKind]);
 
   useEffect(() => {
     function onSelectionChange() {
@@ -443,9 +465,11 @@ export function DocumentEditor({
     }
     await saveBody();
     const result = await enqueue(() =>
-      projectId
-        ? renameDocument({ projectId, documentId: page.id, name: next })
-        : renameDocumentTemplate({ templateId: page.id, name: next }),
+      resolvedKind === "sop"
+        ? renameSop({ sopId: page.id, name: next })
+        : projectId
+          ? renameDocument({ projectId, documentId: page.id, name: next })
+          : renameDocumentTemplate({ templateId: page.id, name: next }),
     );
     if (result.ok) {
       setSavedTitle(next);
@@ -469,9 +493,12 @@ export function DocumentEditor({
   async function removeDocument() {
     setDeleting(true);
     stopped.current = true;
-    const result = projectId
-      ? await deleteDocument({ projectId, documentId: page.id })
-      : await deleteDocumentTemplate(page.id);
+    const result =
+      resolvedKind === "sop"
+        ? await deleteSop(page.id)
+        : projectId
+          ? await deleteDocument({ projectId, documentId: page.id })
+          : await deleteDocumentTemplate(page.id);
     if (!result.ok) {
       stopped.current = false;
       setDeleting(false);

@@ -149,7 +149,7 @@ export function ChatPanel({
         } else if (data.configured === false) {
           setConnected(false);
           reply(
-            "I'm not connected yet — add OPENAI_API_KEY to .env.local and restart the dev server, then I can make these changes for real.",
+            "I'm not connected yet — add GEMINI_API_KEY to .env.local and restart the dev server, then I can make these changes for real.",
           );
         } else {
           reply(`That didn't work: ${data.error ?? "unknown error"}.`);

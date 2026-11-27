@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { saveAppointment } from "@/lib/actions/appointments";
+import { getDriveLegs } from "@/lib/actions/booking";
 import type { CalendarConnection } from "@/lib/actions/calendar";
+import { drivePairKey, type Drive } from "@/lib/booking-types";
 import { createContact, getDealCustomer, updateCustomer, type DealCustomer } from "@/lib/actions/contacts";
 import { createLead } from "@/lib/actions/pipeline";
 import { searchProjects } from "@/lib/actions/project-search";
@@ -242,11 +244,38 @@ function AppointmentButton({
 // Month chips have a fixed height, so each week row can be made tall enough for its busiest day.
 const CHIP_HEIGHT = 22;
 const CHIP_GAP = 2;
+const CONNECTOR_HEIGHT = 15;
+
+const CAR_PATH =
+  "M5 17H4a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1M7.5 15.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM16.5 15.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z";
+
+const itemAddress = (item: Item) => (item.location || item.projectAddress || "").trim();
+const itemAssignee = (item: Item) => item.assignedTo ?? "unassigned";
+const driveColorTone = (minutes: number, tight = false): "green" | "yellow" | "red" =>
+  tight || minutes > 30 ? "red" : minutes <= 15 ? "green" : "yellow";
+const driveText = (drive: Drive, tight = false) =>
+  `${drive.minutes}m${drive.meters !== null ? ` · ${Math.max(1, Math.round(drive.meters / 1000))} km` : ""}${tight ? " · tight" : ""}`;
+
+/** Drive time between two adjacent chips on the same day when both belong to the same person. */
+function adjacentMonthLeg(prev: Item, next: Item | undefined, driveLegs: Record<string, Drive>): { drive: Drive; tight: boolean } | null {
+  if (!next) return null;
+  if (prev.status === "cancelled" || next.status === "cancelled") return null;
+  if (prev.event?.allDay || next.event?.allDay) return null;
+  if (itemAssignee(prev) !== itemAssignee(next)) return null;
+  const from = itemAddress(prev);
+  const to = itemAddress(next);
+  if (!from || !to) return null;
+  const drive = driveLegs[drivePairKey(from, to)];
+  if (!drive || drive.minutes <= 0) return null;
+  const gapMin = Math.round((Date.parse(next.startsAt) - Date.parse(prev.endsAt)) / 60_000);
+  return { drive, tight: gapMin >= 0 && drive.minutes > gapMin };
+}
 
 function MonthView({
   month,
   today,
   items,
+  driveLegs,
   dayHref,
   onNew,
   onOpen,
@@ -254,6 +283,7 @@ function MonthView({
   month: string;
   today: string;
   items: Item[];
+  driveLegs: Record<string, Drive>;
   dayHref: (day: string) => string;
   onNew: (day: string) => void;
   onOpen: (item: Item) => void;
@@ -263,10 +293,21 @@ function MonthView({
     const day = wall(item.startsAt).day;
     byDay.set(day, [...(byDay.get(day) ?? []), item]);
   }
-  // Every appointment shows: a week with a busy day grows and the month scrolls.
+  // Every appointment and spine connector fits: busy weeks grow and the month scrolls.
   const rowMinHeights = monthWeeks(month).map((weekStart) => {
-    const most = Math.max(0, ...Array.from({ length: 7 }, (_, index) => byDay.get(addDays(weekStart, index))?.length ?? 0));
-    return DAY_NUMBER_HEIGHT + 6 + most * (CHIP_HEIGHT + CHIP_GAP);
+    const tallest = Math.max(
+      0,
+      ...Array.from({ length: 7 }, (_, index) => {
+        const list = byDay.get(addDays(weekStart, index));
+        if (!list?.length) return 0;
+        let connectors = 0;
+        for (let i = 0; i < list.length - 1; i += 1) {
+          if (adjacentMonthLeg(list[i], list[i + 1], driveLegs)) connectors += 1;
+        }
+        return list.length * (CHIP_HEIGHT + CHIP_GAP) + connectors * (CONNECTOR_HEIGHT + CHIP_GAP);
+      }),
+    );
+    return DAY_NUMBER_HEIGHT + 6 + tallest;
   });
 
   return (
@@ -281,18 +322,45 @@ function MonthView({
         if (!list) return null;
         return (
           <div className="flex min-h-0 flex-col gap-0.5 px-1 pb-1">
-            {list.map((item) => (
-              <AppointmentButton
-                key={item.id}
-                item={item}
-                onOpen={onOpen}
-                className="flex w-full shrink-0 items-center gap-1.5 pl-2 pr-1.5"
-                style={{ height: CHIP_HEIGHT }}
-              >
-                <span className="shrink-0 tabular-nums text-[var(--color-muted)]">{startTime(item)}</span>
-                <span className="truncate font-medium text-[var(--color-heading)]">{label(item)}</span>
-              </AppointmentButton>
-            ))}
+            {list.map((item, idx) => {
+              const leg = adjacentMonthLeg(item, list[idx + 1], driveLegs);
+              const tone = leg ? driveColorTone(leg.drive.minutes, leg.tight) : null;
+              return (
+                <div key={item.id} className="flex flex-col gap-0.5">
+                  <AppointmentButton
+                    item={item}
+                    onOpen={onOpen}
+                    className="flex w-full shrink-0 items-center gap-1.5 pl-2 pr-1.5"
+                    style={{ height: CHIP_HEIGHT }}
+                  >
+                    <span className="shrink-0 tabular-nums text-[var(--color-muted)]">{startTime(item)}</span>
+                    <span className="truncate font-medium text-[var(--color-heading)]">{label(item)}</span>
+                  </AppointmentButton>
+                  {leg && tone ? (
+                    <div
+                      title={`${leg.drive.minutes} min drive${leg.drive.meters !== null ? ` · ${Math.max(1, Math.round(leg.drive.meters / 1000))} km` : ""}${leg.tight ? " — longer than gap" : ""}`}
+                      className="flex shrink-0 items-center gap-1.5 pl-2.5 text-[11px] leading-none"
+                      style={{ height: CONNECTOR_HEIGHT }}
+                    >
+                      <span
+                        className="h-3 w-px shrink-0 rounded-full"
+                        style={{ backgroundColor: `var(--tag-${tone}-text)`, opacity: 0.6 }}
+                      />
+                      <span className="font-medium tabular-nums" style={{ color: `var(--tag-${tone}-text)` }}>
+                        {leg.drive.minutes}m
+                      </span>
+                      {leg.drive.meters !== null ? (
+                        <span className="truncate tabular-nums text-[var(--color-muted)]">
+                          {Math.max(1, Math.round(leg.drive.meters / 1000))} km{leg.tight ? " · tight" : ""}
+                        </span>
+                      ) : leg.tight ? (
+                        <span className="text-[var(--tag-red-text)]">tight</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         );
       }}
@@ -339,22 +407,71 @@ function layoutDay(day: string, items: Item[]): Block[] {
 
 const HOUR_HEIGHT = 48;
 
+type DriveBand = {
+  key: string;
+  from: number;
+  to: number;
+  lane: number;
+  lanes: number;
+  drive: Drive;
+  tight: boolean;
+  gapMin: number;
+};
+
+/** Compute visual drive-time bands between consecutive same-person appointments in one day column. */
+function dayDriveBands(blocks: Block[], driveLegs: Record<string, Drive>): DriveBand[] {
+  const byPerson = new Map<string, Block[]>();
+  for (const block of blocks) {
+    if (block.item.status === "cancelled" || block.item.event?.allDay) continue;
+    if (!itemAddress(block.item)) continue;
+    const key = itemAssignee(block.item);
+    byPerson.set(key, [...(byPerson.get(key) ?? []), block]);
+  }
+  const bands: DriveBand[] = [];
+  for (const list of byPerson.values()) {
+    list.sort((a, b) => a.from - b.from || a.to - b.to);
+    for (let i = 1; i < list.length; i += 1) {
+      const prev = list[i - 1];
+      const next = list[i];
+      const gapMin = next.from - prev.to;
+      if (gapMin < 0) continue;
+      const drive = driveLegs[drivePairKey(itemAddress(prev.item), itemAddress(next.item))];
+      if (!drive || drive.minutes <= 0) continue;
+      const tight = drive.minutes > gapMin;
+      bands.push({
+        key: `drive-${prev.item.id}-${next.item.id}`,
+        from: prev.to,
+        to: next.from,
+        lane: prev.lanes === next.lanes && prev.lane === next.lane ? prev.lane : 0,
+        lanes: prev.lanes === next.lanes && prev.lane === next.lane ? prev.lanes : 1,
+        drive,
+        tight,
+        gapMin,
+      });
+    }
+  }
+  return bands;
+}
+
 function DaysView({
   start,
   today,
   items,
+  driveLegs,
   onNew,
   onOpen,
 }: {
   start: string;
   today: string;
   items: Item[];
+  driveLegs: Record<string, Drive>;
   onNew: (day: string, minutes: number) => void;
   onOpen: (item: Item) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const days = [start, addDays(start, 1), addDays(start, 2)];
   const columns = days.map((day) => layoutDay(day, items));
+  const driveColumns = columns.map((col) => dayDriveBands(col, driveLegs));
   const firstMinute = Math.min(8 * 60, ...columns.flat().map((block) => block.from));
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = Math.max(0, ((firstMinute - 30) / 60) * HOUR_HEIGHT);
@@ -391,12 +508,68 @@ function DaysView({
               {Array.from({ length: 24 }, (_, hour) => (
                 <div key={hour} className="border-b border-[var(--color-border)]" style={{ height: HOUR_HEIGHT }} />
               ))}
+              {driveColumns[index].map((band) => {
+                const tone = driveColorTone(band.drive.minutes, band.tight);
+                const topPx = (band.from / 60) * HOUR_HEIGHT;
+                const botPx = (band.to / 60) * HOUR_HEIGHT;
+                const backToBack = band.gapMin < 10;
+                const tip = `${band.drive.minutes} min drive${band.drive.meters !== null ? ` · ${Math.max(1, Math.round(band.drive.meters / 1000))} km` : ""}${band.tight ? ` (${band.gapMin} min gap)` : ""}`;
+                if (backToBack) {
+                  return (
+                    <div
+                      key={band.key}
+                      title={tip}
+                      className="pointer-events-none absolute right-2 z-20 inline-flex -translate-y-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-[var(--color-surface)]"
+                      style={{
+                        top: topPx,
+                        backgroundColor: `var(--tag-${tone}-bg)`,
+                        color: `var(--tag-${tone}-text)`,
+                      }}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 shrink-0">
+                        <path d={CAR_PATH} />
+                      </svg>
+                      <span>{driveText(band.drive, band.tight)}</span>
+                    </div>
+                  );
+                }
+                const midPx = Math.round((topPx + botPx) / 2);
+                return (
+                  <div key={band.key} title={tip} className="pointer-events-none">
+                    {/* Option 1: sleek left-edge route spine connecting consecutive visits */}
+                    <div
+                      className="absolute z-[5] w-0.5 rounded-full"
+                      style={{
+                        top: topPx + 2,
+                        height: Math.max(8, botPx - topPx - 4),
+                        left: `calc(${(band.lane / band.lanes) * 100}% + 12px)`,
+                        backgroundColor: `var(--tag-${tone}-text)`,
+                        opacity: 0.55,
+                      }}
+                    />
+                    <div
+                      className="absolute z-[6] inline-flex -translate-y-1/2 items-center gap-1 text-[11px] font-medium tabular-nums"
+                      style={{
+                        top: midPx,
+                        left: `calc(${(band.lane / band.lanes) * 100}% + 20px)`,
+                        maxWidth: `calc(${100 / band.lanes}% - 26px)`,
+                        color: `var(--tag-${tone}-text)`,
+                      }}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 shrink-0">
+                        <path d={CAR_PATH} />
+                      </svg>
+                      <span className="truncate">{driveText(band.drive, band.tight)}</span>
+                    </div>
+                  </div>
+                );
+              })}
               {columns[index].map((block) => (
                 <AppointmentButton
                   key={block.item.id}
                   item={block.item}
                   onOpen={onOpen}
-                  className="absolute overflow-hidden py-1 pl-2 pr-1.5 leading-4"
+                  className="absolute z-10 overflow-hidden py-1 pl-2 pr-1.5 leading-4"
                   style={{
                     top: (block.from / 60) * HOUR_HEIGHT + 1,
                     height: Math.max(20, ((block.to - block.from) / 60) * HOUR_HEIGHT - 2),
@@ -1072,6 +1245,7 @@ export function AppointmentsCalendar({
   team,
   messages,
   calendar,
+  driveLegs: initialDriveLegs = {},
   newFor,
   basePath = "/appointments",
   title = "Appointments",
@@ -1094,6 +1268,8 @@ export function AppointmentsCalendar({
   team: TeamMember[];
   messages: BookingMessages;
   calendar: CalendarConnection;
+  /** Pre-fetched drive times between consecutive same-day, same-person appointments. */
+  driveLegs?: Record<string, Drive>;
   newFor: BookingProject | null;
   /** Where the calendar lives; its views and filters are query params on it. */
   basePath?: string;
@@ -1104,6 +1280,12 @@ export function AppointmentsCalendar({
   const router = useRouter();
   const [kind, setKind] = useState(initialKind);
   const [user, setUser] = useState(initialUser);
+  const [driveLegs, setDriveLegs] = useState<Record<string, Drive>>(initialDriveLegs);
+  const requestedPairs = useRef<Set<string>>(new Set(Object.keys(initialDriveLegs)));
+  useEffect(() => {
+    setDriveLegs((current) => ({ ...current, ...initialDriveLegs }));
+    for (const key of Object.keys(initialDriveLegs)) requestedPairs.current.add(key);
+  }, [initialDriveLegs]);
   const blank = (day: string, minutes = 9 * 60, project?: BookingProject) => newDraft(day, minutes, kind || "estimate", user, project);
   const [draft, setDraft] = useState<Draft | null>(() => (newFor ? blank(addDays(today, 1), 9 * 60, newFor) : null));
 
@@ -1150,6 +1332,39 @@ export function AppointmentsCalendar({
     ...appointments.filter((item) => (!kind || item.kind === kind) && (!user || item.assignedTo === user)),
     ...fromGoogle,
   ].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+
+  // If client-side filtering (Type or Assigned to) makes two previously separated visits consecutive, fetch any uncached pair once.
+  useEffect(() => {
+    const byBucket = new Map<string, Item[]>();
+    for (const item of items) {
+      if (item.status === "cancelled" || item.event?.allDay || !itemAddress(item)) continue;
+      const key = `${wall(item.startsAt).day}|${itemAssignee(item)}`;
+      byBucket.set(key, [...(byBucket.get(key) ?? []), item]);
+    }
+    const missing: [string, string][] = [];
+    for (const group of byBucket.values()) {
+      for (let i = 1; i < group.length; i += 1) {
+        const from = itemAddress(group[i - 1]);
+        const to = itemAddress(group[i]);
+        const pair = drivePairKey(from, to);
+        if (!requestedPairs.current.has(pair)) {
+          requestedPairs.current.add(pair);
+          missing.push([from, to]);
+        }
+      }
+    }
+    if (!missing.length) return;
+    let cancelled = false;
+    getDriveLegs(missing)
+      .then((found) => {
+        if (!cancelled && Object.keys(found).length) setDriveLegs((current) => ({ ...current, ...found }));
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, user, appointments, events]);
   const [viewing, setViewing] = useState<Item | null>(null);
   const open = (item: Item) => {
     if (item.event) {
@@ -1228,9 +1443,9 @@ export function AppointmentsCalendar({
       {/* Phones scroll the page, so the calendar keeps its own height there. */}
       <div className="flex min-h-0 flex-1 flex-col max-md:h-[36rem] max-md:flex-none">
         {view === "3day" ? (
-          <DaysView start={start} today={today} items={items} onNew={(day, minutes) => setDraft(blank(day, minutes))} onOpen={open} />
+          <DaysView start={start} today={today} items={items} driveLegs={driveLegs} onNew={(day, minutes) => setDraft(blank(day, minutes))} onOpen={open} />
         ) : (
-          <MonthView month={month} today={today} items={items} dayHref={dayHref} onNew={(day) => setDraft(blank(day))} onOpen={open} />
+          <MonthView month={month} today={today} items={items} driveLegs={driveLegs} dayHref={dayHref} onNew={(day) => setDraft(blank(day))} onOpen={open} />
         )}
       </div>
       {viewing ? <CalendarEventDialog item={viewing} onClose={() => setViewing(null)} /> : null}

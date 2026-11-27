@@ -26,6 +26,9 @@ import { getTaskTemplates } from "@/lib/actions/task-templates";
 import { getLeadIntakeSettings } from "@/lib/actions/lead-intake";
 import { getLeadAgentSettings } from "@/lib/actions/lead-agent";
 import { getMessagingSettings, getReviewSettings } from "@/lib/actions/messaging";
+import { getGmailSettings } from "@/lib/actions/gmail";
+import { GmailSection } from "@/components/settings/gmail-section";
+import { headers } from "next/headers";
 import { getCompanyDocuments, getLabourBudgetSettings } from "@/lib/actions/settings";
 import { requireStaff } from "@/lib/auth";
 import { getLatestProposalId } from "@/lib/proposals";
@@ -104,11 +107,24 @@ async function Templates() {
   );
 }
 
-async function Messaging() {
-  const [messaging, reviews] = await Promise.all([getMessagingSettings(), managerOnly(getReviewSettings)]);
+async function Messaging({ gmail: outcome }: { gmail?: string }) {
+  const [messaging, reviews, gmail, host] = await Promise.all([
+    getMessagingSettings(),
+    managerOnly(getReviewSettings),
+    managerOnly(getGmailSettings),
+    headers().then((list) => list.get("host")),
+  ]);
+  const origin = host ? `${host.startsWith("localhost") ? "http" : "https"}://${host}` : (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100");
   return (
     <>
       <MessagingSettingsForm settings={messaging} />
+      {gmail ? (
+        <GmailSection
+          settings={gmail}
+          redirectUri={`${origin}/api/gmail/callback`}
+          result={outcome === "connected" || outcome === "error" ? outcome : null}
+        />
+      ) : null}
       {reviews ? <ReviewsSettings settings={reviews} /> : null}
     </>
   );
@@ -154,13 +170,13 @@ async function Account() {
   return <AccountSection profile={profile} role={myRole} companySince={company.createdAt} />;
 }
 
-const PAGES: Record<SettingsPageId, (query: { calendar?: string }) => React.ReactNode> = {
+const PAGES: Record<SettingsPageId, (query: { calendar?: string; gmail?: string }) => React.ReactNode> = {
   company: () => <Company />,
   team: () => <Team />,
   branding: () => <Branding />,
   "proposal-page": () => <ProposalPage />,
   templates: () => <Templates />,
-  messaging: () => <Messaging />,
+  messaging: (query) => <Messaging gmail={query.gmail} />,
   booking: () => <Booking />,
   payments: () => <Payments />,
   integrations: (query) => <Integrations calendar={query.calendar} />,
@@ -172,7 +188,7 @@ export default async function SettingsSectionPage({
   searchParams,
 }: {
   params: Promise<{ section: string }>;
-  searchParams: Promise<{ calendar?: string }>;
+  searchParams: Promise<{ calendar?: string; gmail?: string }>;
 }) {
   const [{ section }, query] = await Promise.all([params, searchParams, requireStaff()]);
   if (!isSettingsPage(section)) notFound();

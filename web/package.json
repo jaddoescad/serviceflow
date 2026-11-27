@@ -21,13 +21,17 @@
     "test:rich-text": "tsc src/lib/rich-text.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/rich-text --skipLibCheck && node --test scripts/rich-text.test.mjs",
     "test:line-items": "tsc src/lib/line-items.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/line-items --skipLibCheck && node --test scripts/line-items.test.mjs",
     "test:item-description": "tsc src/lib/item-description.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/item-description --skipLibCheck && node --test scripts/item-description.test.mjs",
-    "test:description-markdown": "tsc src/lib/description-markdown.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/description-markdown --skipLibCheck && node --test scripts/description-markdown.test.mjs"
+    "test:description-markdown": "tsc src/lib/description-markdown.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/description-markdown --skipLibCheck && node --test scripts/description-markdown.test.mjs",
+    "test:workflow-flow": "tsc src/lib/workflow-flow-schema.ts src/lib/workflow-flow-engine.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/workflow-flow --skipLibCheck && node --test scripts/workflow-flow-engine.test.mjs",
+    "test:workflow-decisions": "tsc src/lib/gemini.ts src/lib/workflow-decisions.ts src/lib/workflow-flow-schema.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/workflow-decisions --skipLibCheck && node --test scripts/workflow-decisions.test.mjs",
+    "test:workflow-reducer": "tsc src/lib/workflow-flow-schema.ts src/lib/workflow-flow-engine.ts src/lib/workflow-decisions.ts src/lib/workflow-reducer.ts --module commonjs --target es2022 --moduleResolution node --outDir .test-dist/workflow-reducer --skipLibCheck && node --test scripts/workflow-reducer.test.mjs"
   },
   "dependencies": {
     "@openai/agents": "^0.21.0",
     "@sentry/nextjs": "^10.78.0",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.107.0",
+    "@xyflow/react": "^13.0.2",
     "fflate": "^0.8.3",
     "leaflet": "^1.9.4",
     "next": "^15.5.29",

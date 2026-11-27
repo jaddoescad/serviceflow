@@ -261,6 +261,11 @@ export function PipelineView({
 
   const stages = board.stages;
   const stageById = useMemo(() => new Map(stages.map((stage) => [stage.id, stage])), [stages]);
+  // A hidden column is off the board until an open card is in it.
+  const boardStages = useMemo(() => {
+    const occupied = new Set(cards.filter((card) => !card.archived).map((card) => card.stageId));
+    return stages.filter((stage) => !stage.hidden || occupied.has(stage.id));
+  }, [stages, cards]);
   const colors = useMemo(() => stageColors(stages), [stages]);
   const isSales = board.pipeline === "sales";
   const noun = isSales ? "deal" : "job";
@@ -529,7 +534,7 @@ export function PipelineView({
         <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-[var(--gutter)] pb-3 pt-3">
           <div className="flex h-full w-max gap-3">
             <QuoColumn search={search} />
-            {stages.map((stage) => {
+            {boardStages.map((stage) => {
               const { open, archived } = byStage.get(stage.id) ?? { open: [], archived: [] };
               const dropTarget = over === stage.id && dragging?.stageId !== stage.id;
               const boardCard = (card: PipelineCard) => (

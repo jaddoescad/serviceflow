@@ -78,7 +78,7 @@ export async function getDealRecord(id: string): Promise<DealRecord | null> {
     supabase.rpc("get_deal_overview", { requested_record: id }),
     getDealExtras(id),
     // The deal's pipeline isn't known yet; a company has a handful of stages.
-    supabase.from("pipeline_stages").select("id,name,position,is_closed,record_status,drips_enabled").order("position"),
+    supabase.from("pipeline_stages").select("id,name,position,is_closed,record_status,drips_enabled,hidden").order("position"),
     getWorkspaceProject(id),
     supabase.from("pipeline_placements").select("moved_at").eq("record_id", id).maybeSingle(),
   ]);
@@ -101,8 +101,9 @@ export async function getDealRecord(id: string): Promise<DealRecord | null> {
         name: row.name,
         position: row.position,
         isClosed: row.is_closed,
-        recordStatus: row.record_status,
+        recordStatus: row.record_status ?? "",
         dripsEnabled: row.drips_enabled,
+        hidden: row.hidden,
       })),
     labels: (project?.labels ?? []).map(({ id: labelId, name, color }) => ({ id: labelId, name, color })),
     updatedAt,

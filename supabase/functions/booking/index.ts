@@ -23,18 +23,21 @@ Deno.serve(async (req) => {
   if (!supabaseUrl || !serviceRoleKey || !anonKey) return json({ error: "Missing booking environment" }, 500);
 
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  // The background drafter calls with the service role and names the company
+  // (x-serviceflow-org); the database honours that header for the service role only.
+  const org = req.headers.get("x-serviceflow-org");
   const user = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    global: { headers: { Authorization: `Bearer ${jwt}`, ...(org ? { "x-serviceflow-org": org } : {}) } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: org, error: orgError } = await user.rpc("booking_staff_org");
-  if (orgError || typeof org !== "string") return json({ error: orgError?.message ?? "Not allowed" }, 403);
+  const { data: company, error: orgError } = await user.rpc("booking_staff_org");
+  if (orgError || typeof company !== "string") return json({ error: orgError?.message ?? "Not allowed" }, 403);
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return json({ error: "Send JSON." }, 400);
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
-    return json(await suggest(admin, org, body));
+    return json(await suggest(admin, company, body));
   } catch (reason) {
     console.error(JSON.stringify({ message: "suggest failed", error: String(reason) }));
     return json({ error: "Times couldn't load. Try again." }, 500);
